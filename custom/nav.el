@@ -30,7 +30,13 @@
 	:hook (after-init . projectile-mode)
 	:config
 	(define-key projectile-command-map (kbd "w") #'projectile-create-worktree)
-	(define-key projectile-command-map (kbd "W") #'projectile-delete-worktree))
+	(define-key projectile-command-map (kbd "W") #'projectile-delete-worktree)
+	(define-key projectile-command-map (kbd "s") #'my/projectile-rg))
+
+(defun my/projectile-rg ()
+	"Search the current projectile project with ripgrep."
+	(interactive)
+	(counsel-rg nil (projectile-acquire-root)))
 
 (use-package magit
   :ensure t)

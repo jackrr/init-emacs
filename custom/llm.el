@@ -96,29 +96,50 @@ always matches the server.")
           (push (match-string 1) profiles))))
     (completing-read "AWS profile: " (nreverse profiles) nil nil (getenv "AWS_PROFILE"))))
 
+(defvar-local my/ghostel-agent-session nil
+  "(AGENT ROOT PROFILE) of the agent running in this ghostel buffer.")
+
+(defun my/ghostel-agent--buffer-name (title)
+  "`ghostel-buffer-name-function' for agent buffers: base name plus TITLE."
+  (let ((base (string-remove-suffix "*" (string-trim-right ghostel--initial-name "<[0-9]+>")))
+        ;; Drop the leading spinner/status glyph agents put in their title.
+        (title (and title (replace-regexp-in-string "\\`[^[:ascii:]]+ +" "" title))))
+    (if (and title (not (string-empty-p title)))
+        (format "%s: %s*" base title)
+      ghostel--initial-name)))
+
+(defun my/ghostel-agent--find (session)
+  "Most recently selected live agent buffer running SESSION, or nil."
+  (cl-find-if (lambda (b)
+                (and (equal (buffer-local-value 'my/ghostel-agent-session b) session)
+                     (get-buffer-process b)))
+              (buffer-list)))
+
 (defun my/ghostel-agent (agent &optional profile prompt-args)
   "Launch AGENT in a ghostel terminal for the current project or directory.
-AGENT is the command to exec. Re-uses an existing live buffer for this
-AGENT and project if one exists. PROFILE, when non-nil, is an AWS
-profile exported as AWS_PROFILE and made part of the buffer name, so
-plain and profiled sessions of the same project can coexist. PROMPT-ARGS,
-when non-nil, is a list of extra command-line arguments (e.g. an initial
-prompt) appended to AGENT so the agent starts working right away; it is
-ignored when re-using an existing buffer."
+AGENT is the command to exec. Unless the selected buffer is already an
+AGENT session, pops to the most recent live one for this project instead.
+PROFILE, when non-nil, is an AWS profile exported as AWS_PROFILE and
+made part of the buffer name, so plain and profiled sessions of the same
+project can coexist. PROMPT-ARGS, when non-nil, is a list of extra
+command-line arguments (e.g. an initial prompt) appended to AGENT so the
+agent starts working right away; it is ignored when re-using a buffer."
   (let* ((root (or (and (fboundp 'projectile-project-root)
                         (projectile-project-root))
                    default-directory))
-         (buf-name (format "*ghostel: %s: %s%s*"
-                           agent
-                           (file-name-nondirectory (directory-file-name root))
-                           (if profile (format " (%s)" profile) "")))
-         (existing (get-buffer buf-name)))
-    (if (and existing (buffer-live-p existing) (get-buffer-process existing))
+         (session (list agent root profile))
+         (existing (unless (equal (car my/ghostel-agent-session) agent)
+                     (my/ghostel-agent--find session))))
+    (if existing
         (pop-to-buffer existing)
       ;; `ghostel-exec' is not autoloaded.
       (require 'ghostel)
       (let ((default-directory root)
-            (buf (get-buffer-create buf-name))
+            (buf (generate-new-buffer
+                  (format "*ghostel: %s: %s%s*"
+                          agent
+                          (file-name-nondirectory (directory-file-name root))
+                          (if profile (format " (%s)" profile) ""))))
             (process-environment (if profile
                                      (cons (format "AWS_PROFILE=%s" profile)
                                            process-environment)
@@ -133,7 +154,11 @@ ignored when re-using an existing buffer."
                             (format "exec %s"
                                     (mapconcat #'shell-quote-argument
                                                (cons agent prompt-args)
-                                               " "))))))))
+                                               " "))))
+        ;; Set after `ghostel-exec', whose mode change wipes buffer-locals.
+        (with-current-buffer buf
+          (setq my/ghostel-agent-session session)
+          (setq-local ghostel-buffer-name-function #'my/ghostel-agent--buffer-name))))))
 
 (defun my/ghostel-opencode (&optional profile prompt)
   "Launch OpenCode in a ghostel terminal for the current project or directory.
