@@ -10,8 +10,6 @@
   :ensure t
 	:bind
 	("C-h t" . load-theme)
-	:init
-	(load-theme 'doom-ayu-mirage t)
   :config
   (setq doom-themes-enable-bold t    ; if nil, bold is universally disabled
         doom-themes-enable-italic t) ; if nil, italics is universally disabled
@@ -20,6 +18,13 @@
   (doom-themes-visual-bell-config)
   ;; Corrects (and improves) org-mode's native fontification.
 	(doom-themes-org-config))
+
+(use-package auto-dark
+  :ensure t
+  :config
+  (setq auto-dark-themes '((doom-ayu-mirage) (doom-nord-light))
+        auto-dark-allow-osascript t)
+  (auto-dark-mode 1))
 
 (use-package solaire-mode
 	:ensure t
