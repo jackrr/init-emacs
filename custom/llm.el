@@ -149,12 +149,18 @@ agent starts working right away; it is ignored when re-using a buffer."
         ;; etc. `ghostel-exec' execs the program directly (no shell), so
         ;; launching the agent straight would miss DATABRICKS_HOST /
         ;; DATABRICKS_TOKEN / PRISMO_TOKEN and it could not reach its API.
-        (ghostel-exec buf (or (getenv "SHELL") "/bin/zsh")
-                      (list "-lic"
-                            (format "exec %s"
-                                    (mapconcat #'shell-quote-argument
-                                               (cons agent prompt-args)
-                                               " "))))
+        (let ((cmd (format "exec %s"
+                           (mapconcat #'shell-quote-argument
+                                      (cons agent prompt-args)
+                                      " "))))
+          (if (file-remote-p root)
+              ;; Local $SHELL path may not exist remotely; use the remote's.
+              (ghostel-exec buf "/bin/sh"
+                            (list "-c"
+                                  (format "exec \"${SHELL:-/bin/sh}\" -lic %s"
+                                          (shell-quote-argument cmd))))
+            (ghostel-exec buf (or (getenv "SHELL") "/bin/zsh")
+                          (list "-lic" cmd))))
         ;; Set after `ghostel-exec', whose mode change wipes buffer-locals.
         (with-current-buffer buf
           (setq my/ghostel-agent-session session)

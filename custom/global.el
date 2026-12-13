@@ -26,6 +26,9 @@
 ;; Free up shift+space binding
 (setq shift-select-mode nil)
 
+;; Let ~/.ssh/config's ControlMaster/ControlPersist handle connection reuse
+(setq tramp-use-connection-share nil)
+
 (use-package exec-path-from-shell
   :straight t
   :config

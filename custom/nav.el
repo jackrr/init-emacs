@@ -39,7 +39,15 @@
 	(counsel-rg nil (projectile-acquire-root)))
 
 (use-package magit
-  :ensure t)
+  :ensure t
+  :hook (magit-status-mode . my/magit-register-project))
+
+(defun my/magit-register-project ()
+	"Add the repo shown in this magit status buffer to projectile's known projects."
+	(when-let* ((root (projectile-project-root)))
+		(projectile-add-known-project root)
+		(projectile-save-known-projects)
+		(recent-projects-refresh)))
 
 ;; Syntax-highlighted diffs in magit via the `delta' CLI.
 ;; Keeps a subtle add/remove tint instead of harsh green/red fills.
@@ -144,6 +152,14 @@ parameter of any side windows first when WINDOW is the main window."
 
 (global-set-key (kbd "C-x 0") #'/delete-window)
 
+(defun my/project-persp-name (root)
+	"Perspective name for project ROOT, prefixed with the short host if remote."
+	(let ((name (projectile-project-name root))
+				(host (file-remote-p root 'host)))
+		(if host
+				(format "%s:%s" (car (split-string host "\\.")) name)
+			name)))
+
 (defun open-project-sessions (root &optional agent background)
 	"Land on project ROOT in a new perspective with an agent.
 Opens an agent session in ROOT as the only window via AGENT (a function
@@ -162,7 +178,7 @@ switched to later."
 	(projectile-add-known-project root)
 	(projectile-save-known-projects)
 	(let* ((default-directory root)
-				 (name (projectile-project-name root))
+				 (name (my/project-persp-name root))
 				 (setup (lambda ()
 									(let ((default-directory root))
 										(funcall (or agent #'my/ghostel-opencode))
@@ -182,20 +198,22 @@ switched to later."
 (defun open-project (&optional project-path)
 	"Switch to a project in a new perspective with opencode.
 If PROJECT-PATH is non-nil, switch directly to that project root;
-otherwise prompt among known projectile projects."
+otherwise prompt among known projectile projects, or any typed path
+\(e.g. /ssh:host:/path/to/repo/)."
 	(interactive)
 	(open-project-sessions
 	 (or project-path
-			 (completing-read "Switch to project: " projectile-known-projects nil t))))
+			 (completing-read "Switch to project: " projectile-known-projects))))
 
 (defun open-project-claude (&optional project-path)
 	"Switch to a project in a new perspective with claude.
 If PROJECT-PATH is non-nil, switch directly to that project root;
-otherwise prompt among known projectile projects."
+otherwise prompt among known projectile projects, or any typed path
+\(e.g. /ssh:host:/path/to/repo/)."
 	(interactive)
 	(open-project-sessions
 	 (or project-path
-			 (completing-read "Switch to project: " projectile-known-projects nil t))
+			 (completing-read "Switch to project: " projectile-known-projects))
 	 #'my/ghostel-claude))
 
 (defun open-project-sessions-magit (root)
@@ -211,7 +229,7 @@ launching from the startup projects list doesn't leave an empty
 	(projectile-add-known-project root)
 	(projectile-save-known-projects)
 	(let ((default-directory root)
-				(name (projectile-project-name root)))
+				(name (my/project-persp-name root)))
 		(if (equal (persp-current-name) persp-initial-frame-name)
 				(persp-rename name)
 			(persp-switch name))
@@ -459,8 +477,9 @@ buffer is shown."
 									 (projectile-remove-known-project
 										(file-name-as-directory (abbreviate-file-name wt-path)))
 									 (projectile-save-known-projects)
-									 (when (member wt-name (persp-names))
-										 (persp-kill wt-name))
+									 (let ((persp (my/project-persp-name wt-path)))
+										 (when (member persp (persp-names))
+											 (persp-kill persp)))
 									 (kill-buffer (process-buffer proc))
 									 (recent-projects-refresh)
 									 (message "Deleted worktree %s" wt-path))
@@ -579,8 +598,7 @@ prefix argument, prompt for the agent (see `projectile-create-worktree')."
 					(if (null projects)
 							(insert "  (no known projects yet — C-M-o to add one)\n")
 						(dolist (path projects)
-							(let* ((name (file-name-nondirectory
-														 (directory-file-name path)))
+							(let* ((name (my/project-persp-name path))
 										 (line (format "  %-28s  %s\n"
 																			 (propertize name 'face 'font-lock-function-name-face)
 																			 (propertize (abbreviate-file-name path) 'face 'shadow))))
