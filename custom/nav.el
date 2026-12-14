@@ -369,8 +369,8 @@ without stealing focus; on failure the output buffer is shown."
 		(let* ((label (if script script "git worktree add"))
 					 (command (append /worktree-setup-nice-prefix
 														(if script
-																(cons script (cons name (cdr script-entry)))
-															(list "git" "worktree" "add" wt-path "-b" name)))))
+																(cons (file-local-name script) (cons name (cdr script-entry)))
+															(list "git" "worktree" "add" (file-local-name wt-path) "-b" name)))))
 			(with-current-buffer buffer
 				(let ((inhibit-read-only t))
 					(erase-buffer))
@@ -383,6 +383,7 @@ without stealing focus; on failure the output buffer is shown."
 				 :name "worktree-setup"
 				 :buffer buffer
 				 :command command
+				 :file-handler t
 				 :noquery t
 				 :connection-type 'pipe
 				 :sentinel
@@ -403,12 +404,12 @@ without stealing focus; on failure the output buffer is shown."
 
 (defun /project-worktree-list (root)
 	"Return git worktree paths for the repo at ROOT, main tree first."
-	(let (paths (default-directory root))
+	(let (paths (default-directory root) (remote (or (file-remote-p root) "")))
 		(with-temp-buffer
-			(call-process "git" nil t nil "worktree" "list" "--porcelain")
+			(process-file "git" nil t nil "worktree" "list" "--porcelain")
 			(goto-char (point-min))
 			(while (re-search-forward "^worktree \\(.+\\)$" nil t)
-				(push (match-string 1) paths)))
+				(push (concat remote (match-string 1)) paths)))
 		(nreverse paths)))
 
 (defun /project-worktree-split (root)
@@ -451,9 +452,10 @@ buffer is shown."
 						 (branch (string-trim
 											(shell-command-to-string
 											 (format "git -C %s branch --show-current"
-															 (shell-quote-argument wt-path)))))
+															 (shell-quote-argument (file-local-name wt-path))))))
 						 (command (append /worktree-setup-nice-prefix
-															(list "git" "worktree" "remove" "--force" wt-path)))
+															(list "git" "worktree" "remove" "--force"
+																		(file-local-name wt-path))))
 						 (buf-name (generate-new-buffer-name
 												(format "*worktree-delete: %s*" wt-name)))
 						 (buffer (get-buffer-create buf-name)))
@@ -464,6 +466,7 @@ buffer is shown."
 				 :name "worktree-delete"
 				 :buffer buffer
 				 :command command
+				 :file-handler t
 				 :noquery t
 				 :connection-type 'pipe
 				 :sentinel
@@ -473,7 +476,7 @@ buffer is shown."
 											(zerop (process-exit-status proc)))
 								 (let ((default-directory main))
 									 (unless (string-empty-p branch)
-										 (call-process "git" nil nil nil "branch" "-d" branch))
+										 (process-file "git" nil nil nil "branch" "-d" branch))
 									 (projectile-remove-known-project
 										(file-name-as-directory (abbreviate-file-name wt-path)))
 									 (projectile-save-known-projects)
