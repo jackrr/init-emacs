@@ -99,14 +99,19 @@ always matches the server.")
 (defvar-local my/ghostel-agent-session nil
   "(AGENT ROOT PROFILE) of the agent running in this ghostel buffer.")
 
+(defvar-local my/ghostel-agent--base-name nil
+  "Base name of this agent buffer, without the closing \"*\".")
+
 (defun my/ghostel-agent--buffer-name (title)
   "`ghostel-buffer-name-function' for agent buffers: base name plus TITLE."
-  (let ((base (string-remove-suffix "*" (string-trim-right ghostel--initial-name "<[0-9]+>")))
-        ;; Drop the leading spinner/status glyph agents put in their title.
-        (title (and title (replace-regexp-in-string "\\`[^[:ascii:]]+ +" "" title))))
-    (if (and title (not (string-empty-p title)))
-        (format "%s: %s*" base title)
-      ghostel--initial-name)))
+  ;; Drop the leading spinner/status glyph agents put in their title.
+  (let ((title (and title (replace-regexp-in-string "\\`[^[:ascii:]]+ +" "" title))))
+    (cond
+     ;; Buffers made before the base name was recorded: keep the name.
+     ((null my/ghostel-agent--base-name) nil)
+     ((and title (not (string-empty-p title)))
+      (format "%s: %s*" my/ghostel-agent--base-name title))
+     (t (concat my/ghostel-agent--base-name "*")))))
 
 (defun my/ghostel-agent--find (session)
   "Most recently selected live agent buffer running SESSION, or nil."
@@ -134,16 +139,16 @@ agent starts working right away; it is ignored when re-using a buffer."
         (pop-to-buffer existing)
       ;; `ghostel-exec' is not autoloaded.
       (require 'ghostel)
-      (let ((default-directory root)
-            (buf (generate-new-buffer
-                  (format "*ghostel: %s: %s%s*"
-                          agent
-                          (file-name-nondirectory (directory-file-name root))
-                          (if profile (format " (%s)" profile) ""))))
-            (process-environment (if profile
-                                     (cons (format "AWS_PROFILE=%s" profile)
-                                           process-environment)
-                                   process-environment)))
+      (let* ((default-directory root)
+             (base (format "*ghostel: %s: %s%s"
+                           agent
+                           (file-name-nondirectory (directory-file-name root))
+                           (if profile (format " (%s)" profile) "")))
+             (buf (generate-new-buffer (concat base "*")))
+             (process-environment (if profile
+                                      (cons (format "AWS_PROFILE=%s" profile)
+                                            process-environment)
+                                    process-environment)))
         (pop-to-buffer buf)
         ;; Spawn through a login+interactive shell so it sources ~/.zshenv
         ;; etc. `ghostel-exec' execs the program directly (no shell), so
@@ -163,7 +168,8 @@ agent starts working right away; it is ignored when re-using a buffer."
                           (list "-lic" cmd))))
         ;; Set after `ghostel-exec', whose mode change wipes buffer-locals.
         (with-current-buffer buf
-          (setq my/ghostel-agent-session session)
+          (setq my/ghostel-agent-session session
+                my/ghostel-agent--base-name base)
           (setq-local ghostel-buffer-name-function #'my/ghostel-agent--buffer-name))))))
 
 (defun my/ghostel-opencode (&optional profile prompt)

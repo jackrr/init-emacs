@@ -30,7 +30,8 @@
  ;; Your init file should contain only one such instance.
  ;; If there is more than one, they won't work right.
  '(custom-safe-themes
-	 '("9b9d7a851a8e26f294e778e02c8df25c8a3b15170e6f9fd6965ac5f2544ef2a9"
+	 '("166a2faa9dc5b5b3359f7a31a09127ebf7a7926562710367086fcc8fc72145da"
+		 "9b9d7a851a8e26f294e778e02c8df25c8a3b15170e6f9fd6965ac5f2544ef2a9"
 		 "83550d0386203f010fa42ad1af064a766cfec06fc2f42eb4f2d89ab646f3ac01"
 		 "7de64ff2bb2f94d7679a7e9019e23c3bf1a6a04ba54341c36e7cf2d2e56e2bcc"
 		 "720838034f1dd3b3da66f6bd4d053ee67c93a747b219d1c546c41c4e425daf93"
@@ -49,17 +50,13 @@
 		 "014cb63097fc7dbda3edf53eb09802237961cbb4c9e9abd705f23b86511b0a69"
 		 "10e5d4cc0f67ed5cafac0f4252093d2119ee8b8cb449e7053273453c1a1eb7cc"
 		 "5c7720c63b729140ed88cf35413f36c728ab7c70f8cd8422d9ee1cedeb618de5"
-		 "34cf3305b35e3a8132a0b1bdf2c67623bc2cb05b125f8d7d26bd51fd16d547ec"
-		 default))
+		 "34cf3305b35e3a8132a0b1bdf2c67623bc2cb05b125f8d7d26bd51fd16d547ec" default))
  '(ignored-local-variable-values '((cider-shadow-cljs-default-options . "app")))
  '(package-selected-packages
-	 '(obsidian prettier exec-path-from-shell tree-sitter-langs
-							add-node-modules-path nvm svelete-mode ag which-key
-							markdown-mode expand-region smartparens counsel ivy
-							doom-themes))
+	 '(obsidian prettier exec-path-from-shell tree-sitter-langs add-node-modules-path nvm svelete-mode ag
+							which-key markdown-mode expand-region smartparens counsel ivy doom-themes))
  '(safe-local-variable-values
-	 '((tp--master-file
-			. "/home/jack/Documents/resumes/resume-2025-08-06.typ"))))
+	 '((tp--master-file . "/home/jack/Documents/resumes/resume-2025-08-06.typ"))))
 (custom-set-faces
  ;; custom-set-faces was added by Custom.
  ;; If you edit it by hand, you could mess it up, so be careful.
