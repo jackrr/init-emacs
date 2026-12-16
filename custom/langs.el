@@ -136,7 +136,8 @@ version); else run via bun; else a global typescript-language-server."
 					 js-ts-mode
 					 nix-mode
 					 terraform-mode
-           yaml-mode) . eglot-ensure))
+           yaml-mode
+           yaml-ts-mode) . eglot-ensure))
 	:bind (:map eglot-mode-map
 							("C-c c d" . xref-find-definitions)
 							("C-c c r" . xref-find-references)
@@ -151,8 +152,8 @@ version); else run via bun; else a global typescript-language-server."
 							 '(markdown-mode . ("harper-ls" "--stdio")))
   (add-to-list 'eglot-server-programs
 							 '(svelte-mode . ("bun" "x" "svelteserver" "--stdio")))
-  (add-to-list 'eglot-server-programs
-							 '(yaml-mode . ("harper-ls" "--stdio")))
+	;; Eglot maps yaml-mode and yaml-ts-mode to yaml-language-server by default.
+	(/ensure-npm-global "yaml-language-server" "yaml-language-server")
 	(add-to-list 'eglot-server-programs
 							 '(nix-mode . ("nixd")))
 	;; .ts -> typescript-ts-mode, .tsx/.jsx -> tsx-ts-mode, .js -> js-ts-mode.
