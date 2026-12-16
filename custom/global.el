@@ -29,6 +29,9 @@
 ;; Let ~/.ssh/config's ControlMaster/ControlPersist handle connection reuse
 (setq tramp-use-connection-share nil)
 
+(with-eval-after-load 'tramp
+  (add-to-list 'tramp-remote-path 'tramp-own-remote-path))
+
 (use-package exec-path-from-shell
   :straight t
   :config
