@@ -152,10 +152,53 @@ parameter of any side windows first when WINDOW is the main window."
 
 (global-set-key (kbd "C-x 0") #'/delete-window)
 
+(defun /project-git-repo-branch (root)
+	"Return (REPO . BRANCH) for git project ROOT, or nil if unknown.
+Reads .git and HEAD directly rather than running git, so it is cheap
+and works for a worktree whose files are already gone. Remote ROOTs are
+only read when their connection is already up."
+	(let* ((root (file-name-as-directory (expand-file-name root)))
+				 (dotgit (concat root ".git")))
+		(when (and (or (not (file-remote-p root)) (file-remote-p root nil t))
+							 (file-exists-p dotgit))
+			(let* ((linked (not (file-directory-p dotgit)))
+						 (gitdir (if linked
+												 (with-temp-buffer
+													 (insert-file-contents dotgit)
+													 (when (re-search-forward "^gitdir: \\(.+\\)$" nil t)
+														 (expand-file-name (match-string 1) root)))
+											 dotgit))
+						 (repo-dir (if linked
+													 ;; GITDIR is REPO/.git/worktrees/NAME.
+													 (and gitdir (file-name-directory
+																				(directory-file-name
+																				 (file-name-directory
+																					(directory-file-name
+																					 (file-name-directory gitdir))))))
+												 root))
+						 (head (and gitdir (concat (file-name-as-directory gitdir) "HEAD")))
+						 (branch (when (and head (file-exists-p head))
+											 (with-temp-buffer
+												 (insert-file-contents head)
+												 (if (looking-at "ref: refs/heads/\\(.+\\)$")
+														 (match-string 1)
+													 (buffer-substring (point) (min (point-max) (+ (point) 7))))))))
+				(when repo-dir
+					(cons (file-name-nondirectory (directory-file-name repo-dir)) branch))))))
+
 (defun my/project-persp-name (root)
-	"Perspective name for project ROOT, prefixed with the short host if remote."
-	(let ((name (projectile-project-name root))
-				(host (file-remote-p root 'host)))
+	"Perspective name for project ROOT: [HOST:]REPO[:BRANCH].
+HOST is the short host if remote. BRANCH is left off when it is main.
+REPO is cut to 12 chars and BRANCH to 7; BRANCH drops any \"prefix/\" first."
+	(let* ((host (file-remote-p root 'host))
+				 (rb (/project-git-repo-branch root))
+				 (repo (and rb (truncate-string-to-width (car rb) 12)))
+				 (name (cond
+								((not (cdr rb)) (projectile-project-name root))
+								((equal (cdr rb) "main") repo)
+								(t (format "%s:%s" repo
+													 (truncate-string-to-width
+														(car (last (split-string (cdr rb) "/"))) 7))))))
 		(if host
 				(format "%s:%s" (car (split-string host "\\.")) name)
 			name)))
@@ -447,6 +490,7 @@ buffer is shown."
 	(let ((wt-name (file-name-nondirectory (directory-file-name wt-path))))
 		(when (yes-or-no-p (format "Delete worktree %s (uncommitted changes are lost)? " wt-path))
 			(let* ((default-directory main)
+						 (persp-name (my/project-persp-name wt-path))
 						 ;; The branch can differ from the directory name
 						 ;; (jr/do-a-thing lives in jr-do-a-thing), so ask git.
 						 (branch (string-trim
@@ -480,7 +524,7 @@ buffer is shown."
 									 (projectile-remove-known-project
 										(file-name-as-directory (abbreviate-file-name wt-path)))
 									 (projectile-save-known-projects)
-									 (let ((persp (my/project-persp-name wt-path)))
+									 (let ((persp persp-name))
 										 (when (member persp (persp-names))
 											 (persp-kill persp)))
 									 (kill-buffer (process-buffer proc))
