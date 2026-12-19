@@ -186,6 +186,9 @@ only read when their connection is already up."
 				(when repo-dir
 					(cons (file-name-nondirectory (directory-file-name repo-dir)) branch))))))
 
+(defvar /remote-persp-name-cache (make-hash-table :test #'equal)
+	"Last `my/project-persp-name' result for each remote root.")
+
 (defun my/project-persp-name (root)
 	"Perspective name for project ROOT: [HOST:]REPO[:BRANCH].
 HOST is the short host if remote. BRANCH is left off when it is main.
@@ -200,8 +203,20 @@ REPO is cut to 12 chars and BRANCH to 7; BRANCH drops any \"prefix/\" first."
 													 (truncate-string-to-width
 														(car (last (split-string (cdr rb) "/"))) 7))))))
 		(if host
-				(format "%s:%s" (car (split-string host "\\.")) name)
+				(let ((full (format "%s:%s" (car (split-string host "\\.")) name)))
+					(when rb
+						(puthash (file-name-as-directory root) full /remote-persp-name-cache))
+					full)
 			name)))
+
+(defun /project-persp-name-offline (root)
+	"Like `my/project-persp-name', but never touches a remote ROOT.
+Uses the last name computed for ROOT, else HOST:DIRNAME."
+	(if-let* ((host (file-remote-p root 'host)))
+			(or (gethash (file-name-as-directory root) /remote-persp-name-cache)
+					(format "%s:%s" (car (split-string host "\\."))
+									(file-name-nondirectory (directory-file-name root))))
+		(my/project-persp-name root)))
 
 (defun open-project-sessions (root &optional agent background)
 	"Land on project ROOT in a new perspective with an agent.
@@ -645,10 +660,12 @@ prefix argument, prompt for the agent (see `projectile-create-worktree')."
 					(if (null projects)
 							(insert "  (no known projects yet — C-M-o to add one)\n")
 						(dolist (path projects)
-							(let* ((name (my/project-persp-name path))
+							(let* ((name (/project-persp-name-offline path))
 										 (line (format "  %-28s  %s\n"
 																			 (propertize name 'face 'font-lock-function-name-face)
-																			 (propertize (abbreviate-file-name path) 'face 'shadow))))
+																			 (propertize (if (file-remote-p path) path
+																										 (abbreviate-file-name path))
+																									 'face 'shadow))))
 								(insert (propertize line 'project-path path)))))))
 			(recent-projects-mode)
 			(goto-char (point-min))
