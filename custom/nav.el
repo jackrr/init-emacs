@@ -637,6 +637,61 @@ prefix argument, prompt for the agent (see `projectile-create-worktree')."
 	(interactive)
 	(switch-to-buffer (recent-projects--render)))
 
+(defun recent-projects--project-info (path)
+	"Return (REPO LABEL MAINP) for project PATH, for the grouped list.
+REPO is the project's repo basename (the grouping key), or the directory
+basename as a fallback. LABEL identifies this working tree within the repo:
+its branch, the worktree name, or \"main\" for the primary tree. MAINP is
+t for the primary working tree, nil for a worktree. Reads local .git only;
+remote roots use the cached name and the path, and are never dialed out."
+	(if (file-remote-p path 'host)
+		(let* ((cached (gethash (file-name-as-directory path)
+								/remote-persp-name-cache))
+				 (parts (when cached (split-string cached ":")))
+				 (lp (file-local-name path))
+				 (wt (and (not parts) (string-match "/worktrees/" lp)))
+				 (repo (if (and parts (> (length parts) 1)) (nth 1 parts)
+						 (if wt (file-name-nondirectory
+											 (directory-file-name (substring lp 0 (match-beginning 0))))
+									 (file-name-nondirectory (directory-file-name lp)))))
+				 (label (if (and parts (> (length parts) 2)) (nth 2 parts)
+							 (if wt (file-name-nondirectory
+													(directory-file-name (substring lp (match-end 0))))
+										 "main")))
+				 (mainp (not (or (and parts (> (length parts) 2)) wt))))
+			(list repo label mainp))
+		(let* ((rb (/project-git-repo-branch path))
+				 (repo (or (and rb (car rb))
+							 (file-name-nondirectory (directory-file-name path))))
+				 (label (or (and rb (cdr rb)) "main"))
+				 (mainp (if rb (file-directory-p (concat (file-name-as-directory path) ".git"))
+										 t)))
+			(list repo label mainp))))
+
+(defun recent-projects--group (paths)
+	"Cluster PATHS by project (repo basename), preserving first-seen order.
+Returns a list of (REPO . ROWS); ROWS is a list of (LABEL PATH MAINP) with
+the primary working tree first, then worktrees alphabetically by LABEL."
+	(let ((by-repo (make-hash-table :test 'equal))
+			 (order '()))
+		(dolist (path paths)
+			(let* ((info (recent-projects--project-info path))
+					 (repo (nth 0 info)))
+				(puthash repo
+							 (append (gethash repo by-repo nil)
+										 (list (list (nth 1 info) path (nth 2 info))))
+							 by-repo)
+				(unless (member repo order) (push repo order))))
+		(mapcar
+		 (lambda (repo)
+			(cons repo
+					 (sort (copy-sequence (gethash repo by-repo))
+						   (lambda (a b)
+							 (cond ((and (nth 2 a) (not (nth 2 b))) t)
+									 ((and (nth 2 b) (not (nth 2 a))) nil)
+									 (t (string< (nth 0 a) (nth 0 b))))))))
+		 (nreverse order))))
+
 (defun recent-projects--render ()
 	"Fill the projects buffer and return it."
 	(require 'projectile)
@@ -659,14 +714,25 @@ prefix argument, prompt for the agent (see `projectile-create-worktree')."
 														 projectile-known-projects)))
 					(if (null projects)
 							(insert "  (no known projects yet — C-M-o to add one)\n")
-						(dolist (path projects)
-							(let* ((name (/project-persp-name-offline path))
-										 (line (format "  %-28s  %s\n"
-																			 (propertize name 'face 'font-lock-function-name-face)
-																			 (propertize (if (file-remote-p path) path
-																										 (abbreviate-file-name path))
-																									 'face 'shadow))))
-								(insert (propertize line 'project-path path)))))))
+						(dolist (g (recent-projects--group projects))
+							(let* ((repo (car g))
+										 (rows (cdr g))
+										 (width (apply #'max (mapcar (lambda (r) (length (nth 0 r))) rows))))
+								(insert (propertize (format "  %s\n" repo)
+																			'face 'font-lock-keyword-face))
+								(dolist (row rows)
+									(let ((label (nth 0 row))
+											 (path (nth 1 row)))
+										(insert (propertize
+												(concat "    "
+														(propertize label 'face 'font-lock-function-name-face)
+														(make-string (max 0 (- width (length label))) ? )
+														"  "
+														(propertize (if (file-remote-p path) path
+																				(abbreviate-file-name path))
+																				'face 'shadow)
+														"\n")
+												 'project-path path)))))))))
 			(recent-projects-mode)
 			(goto-char (point-min))
 			(forward-line 3))
