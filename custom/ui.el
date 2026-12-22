@@ -160,19 +160,39 @@
 ;; in case doom-modeline isn't loaded yet.
 (use-package diminish :ensure t)
 
-(use-package neotree
+(use-package treemacs
 	:ensure t
-  :bind (("C-c C-d" . neotree-toggle)
-				 ("C-c d" . neotree-toggle))
+	:bind (("C-c C-d" . my/treemacs-toggle)
+				 ("C-c d" . my/treemacs-toggle))
+	:custom
+	(treemacs-position 'right)
+	(treemacs-width 30)
 	:config
-	(setq
-	 neo-theme (if (display-graphic-p) 'nerd-icons 'arrow)
-	 ;; smart-open uses projectile root
-	 neo-smart-open t
-	 neo-window-position 'right
-	 neo-window-width 20
-	 neo-mode-line-type 'neotree
-	 neo-header-height 3))
+	(treemacs-follow-mode t)
+	(treemacs-filewatch-mode t)
+	(treemacs-git-mode 'simple))
+
+(defun my/treemacs-toggle ()
+	"Close treemacs if visible, else show only the current project in it."
+	(interactive)
+	(require 'treemacs)
+	(if (eq (treemacs-current-visibility) 'visible)
+			(delete-window (treemacs-get-local-window))
+		(treemacs-display-current-project-exclusively)))
+
+(use-package treemacs-projectile
+	:ensure t
+	:after (treemacs projectile))
+
+(use-package treemacs-perspective
+	:ensure t
+	:after (treemacs perspective)
+	:config (treemacs-set-scope-type 'Perspectives))
+
+(use-package treemacs-nerd-icons
+	:ensure t
+	:after (treemacs nerd-icons)
+	:config (treemacs-load-theme "nerd-icons"))
 
 (setq-default tab-width 2)
 

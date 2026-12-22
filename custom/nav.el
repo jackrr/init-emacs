@@ -9,9 +9,11 @@
 	:ensure t
 	:bind
 	(("C-x C-b" . persp-list-buffers)
-	 ("C-c w w" . persp-next))
+	 ("C-c w" . persp-switch)
+	 ("C-c W" . persp-kill))
 	:custom
-	((persp-mode-prefix-key (kbd "C-c w"))
+	((persp-mode-prefix-key nil)
+	 (persp-suppress-no-prefix-key-warning t)
 	 (persp-interactive-completion-function 'ivy-completing-read))
 	:init
 	(persp-mode))
@@ -24,14 +26,10 @@
 (use-package projectile
   :ensure t
 	:demand t
-	:bind (:map projectile-mode-map
-							("C-c p" . projectile-command-map))
+	:bind (("C-c f" . projectile-find-file)
+				 ("C-c s" . my/projectile-rg))
 	;; https://github.com/joaotavora/eglot/discussions/1436
-	:hook (after-init . projectile-mode)
-	:config
-	(define-key projectile-command-map (kbd "w") #'projectile-create-worktree)
-	(define-key projectile-command-map (kbd "W") #'projectile-delete-worktree)
-	(define-key projectile-command-map (kbd "s") #'my/projectile-rg))
+	:hook (after-init . projectile-mode))
 
 (defun my/projectile-rg ()
 	"Search the current projectile project with ripgrep."
@@ -616,6 +614,7 @@ prefix argument, prompt for the agent (see `projectile-create-worktree')."
 (define-key recent-projects-mode-map (kbd "RET") #'recent-projects--open-at-point)
 (define-key recent-projects-mode-map (kbd "w")   #'recent-projects--create-worktree-at-point)
 (define-key recent-projects-mode-map (kbd "d")   #'recent-projects--delete-worktree-at-point)
+(define-key recent-projects-mode-map (kbd "W")   #'recent-projects--delete-worktree-at-point)
 (define-key recent-projects-mode-map (kbd "c")   #'recent-projects--open-at-point-opencode)
 (define-key recent-projects-mode-map (kbd "a")   #'recent-projects--open-at-point-claude)
 (define-key recent-projects-mode-map (kbd "n")   #'next-line)
@@ -633,9 +632,30 @@ prefix argument, prompt for the agent (see `projectile-create-worktree')."
 				(forward-line (1- line))))))
 
 (defun recent-projects-show ()
-	"Show a buffer listing recent projectile projects."
+	"Show a buffer listing recent projectile projects.
+Point starts on the row of the project containing the current buffer."
 	(interactive)
-	(switch-to-buffer (recent-projects--render)))
+	(let ((dir default-directory))
+		(switch-to-buffer (recent-projects--render))
+		(recent-projects--goto-project-of dir)))
+
+(defun recent-projects--goto-project-of (dir)
+	"Move point to the row whose project path is the longest prefix of DIR.
+Compares strings only, so remote paths are never dialed out."
+	(let ((norm (lambda (p) (file-name-as-directory
+														(if (file-remote-p p) p (expand-file-name p)))))
+				best best-len)
+		(setq dir (funcall norm dir))
+		(save-excursion
+			(goto-char (point-min))
+			(while (not (eobp))
+				(when-let* ((path (get-text-property (point) 'project-path))
+										(p (funcall norm path))
+										((string-prefix-p p dir))
+										((> (length p) (or best-len 0))))
+					(setq best (point) best-len (length p)))
+				(forward-line 1)))
+		(when best (goto-char best))))
 
 (defun recent-projects--project-info (path)
 	"Return (REPO LABEL MAINP) for project PATH, for the grouped list.
@@ -708,7 +728,7 @@ the primary working tree first, then worktrees alphabetically by LABEL."
 				(erase-buffer)
 				(insert (propertize "Recent projects\n\n"
 														 'face '(:height 1.4 :weight bold)))
-				(insert (propertize "  RET open (ghostel+magit)  ·  c open (opencode)  ·  a open (claude)  ·  w new worktree  ·  d delete worktree  ·  n/p move  ·  g refresh  ·  q quit\n\n"
+				(insert (propertize "  RET open (ghostel+magit)  ·  c open (opencode)  ·  a open (claude)  ·  w new worktree  ·  d/W delete worktree  ·  n/p move  ·  g refresh  ·  q quit\n\n"
 														 'face 'shadow))
 				(let ((projects (and (boundp 'projectile-known-projects)
 														 projectile-known-projects)))
@@ -749,7 +769,7 @@ the primary working tree first, then worktrees alphabetically by LABEL."
   (interactive) (revert-buffer t t))
 
 (global-set-key (kbd "C-M-o") 'open-project)
-(global-set-key (kbd "C-c P") 'recent-projects-show)
+(global-set-key (kbd "C-c p") 'recent-projects-show)
 
 (global-set-key (kbd "M-t") 'eshell)
 
