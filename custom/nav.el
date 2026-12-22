@@ -10,7 +10,7 @@
 	:bind
 	(("C-x C-b" . persp-list-buffers)
 	 ("C-c w" . persp-switch)
-	 ("C-c W" . persp-kill))
+	 ("C-c k" . persp-kill))
 	:custom
 	((persp-mode-prefix-key nil)
 	 (persp-suppress-no-prefix-key-warning t)
@@ -149,6 +149,9 @@ parameter of any side windows first when WINDOW is the main window."
 		(delete-window window)))
 
 (global-set-key (kbd "C-x 0") #'/delete-window)
+(global-set-key (kbd "C-c r") #'split-window-right)
+(global-set-key (kbd "C-c b") #'split-window-below)
+(global-set-key (kbd "C-c x") #'/delete-window)
 
 (defun /project-git-repo-branch (root)
 	"Return (REPO . BRANCH) for git project ROOT, or nil if unknown.
