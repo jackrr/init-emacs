@@ -58,10 +58,18 @@
         (kill-new text))))
   (ghostel-send-key "k" "ctrl"))
 
+(defun my/ghostel-project (&optional arg)
+  "Like `ghostel-project', but open a new terminal from a plain ghostel buffer."
+  (interactive "P")
+  (ghostel-project (or arg
+                       (and (derived-mode-p 'ghostel-mode)
+                            (not (bound-and-true-p my/ghostel-agent-session))
+                            '(4)))))
+
 (use-package ghostel
   :ensure t
-	:bind (("C-c t" . ghostel-project)
-				 ("C-c C-t" . ghostel-project)
+	:bind (("C-c t" . my/ghostel-project)
+				 ("C-c C-t" . my/ghostel-project)
 				 :map ghostel-semi-char-mode-map
 				 ("C-k" . my/ghostel-kill-line)))
 
