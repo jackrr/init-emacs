@@ -152,6 +152,7 @@ parameter of any side windows first when WINDOW is the main window."
 (global-set-key (kbd "C-c r") #'split-window-right)
 (global-set-key (kbd "C-c b") #'split-window-below)
 (global-set-key (kbd "C-c x") #'/delete-window)
+(global-set-key (kbd "C-c f") #'delete-other-windows)
 
 (defun /project-git-repo-branch (root)
 	"Return (REPO . BRANCH) for git project ROOT, or nil if unknown.
