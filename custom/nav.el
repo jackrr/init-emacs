@@ -617,7 +617,7 @@ prefix argument, prompt for the agent (see `projectile-create-worktree')."
 (define-key recent-projects-mode-map (kbd "RET") #'recent-projects--open-at-point)
 (define-key recent-projects-mode-map (kbd "w")   #'recent-projects--create-worktree-at-point)
 (define-key recent-projects-mode-map (kbd "d")   #'recent-projects--delete-worktree-at-point)
-(define-key recent-projects-mode-map (kbd "W")   #'recent-projects--delete-worktree-at-point)
+(define-key recent-projects-mode-map (kbd "k")   #'recent-projects--delete-worktree-at-point)
 (define-key recent-projects-mode-map (kbd "c")   #'recent-projects--open-at-point-opencode)
 (define-key recent-projects-mode-map (kbd "a")   #'recent-projects--open-at-point-claude)
 (define-key recent-projects-mode-map (kbd "n")   #'next-line)
@@ -731,7 +731,7 @@ the primary working tree first, then worktrees alphabetically by LABEL."
 				(erase-buffer)
 				(insert (propertize "Recent projects\n\n"
 														 'face '(:height 1.4 :weight bold)))
-				(insert (propertize "  RET open (ghostel+magit)  ·  c open (opencode)  ·  a open (claude)  ·  w new worktree  ·  d/W delete worktree  ·  n/p move  ·  g refresh  ·  q quit\n\n"
+				(insert (propertize "  RET open (ghostel+magit)  ·  c open (opencode)  ·  a open (claude)  ·  w new worktree  ·  d/k delete worktree  ·  n/p move  ·  g refresh  ·  q quit\n\n"
 														 'face 'shadow))
 				(let ((projects (and (boundp 'projectile-known-projects)
 														 projectile-known-projects)))
@@ -784,6 +784,7 @@ the primary working tree first, then worktrees alphabetically by LABEL."
 		(define-key map (kbd "p")   #'previous-line)
 		(define-key map (kbd "RET") #'workspaces-sidebar-leave)
 		(define-key map (kbd "k")   #'workspaces-sidebar-kill-at-point)
+		(define-key map (kbd "c")   #'workspaces-sidebar-close-at-point)
 		(define-key map (kbd "g")   #'workspaces-sidebar-refresh)
 		(define-key map (kbd "q")   #'workspaces-sidebar-toggle)
 		map))
@@ -887,12 +888,26 @@ the primary working tree first, then worktrees alphabetically by LABEL."
 	(when-let* ((win (workspaces-sidebar--main-window)))
 		(select-window win)))
 
-(defun workspaces-sidebar-kill-at-point ()
-	"Kill the perspective on the current line."
+(defun workspaces-sidebar-close-at-point ()
+	"Kill the perspective on the current line, keeping its worktree."
 	(interactive)
 	(when-let* ((name (get-text-property (point) 'persp-name)))
 		(when (yes-or-no-p (format "Kill perspective %s? " name))
 			(persp-kill name))))
+
+(defun workspaces-sidebar-kill-at-point ()
+	"Delete the worktree of the perspective on the current line.
+If the perspective is not a linked worktree, kill the perspective instead."
+	(interactive)
+	(when-let* ((name (get-text-property (point) 'persp-name)))
+		(let* ((root (seq-find (lambda (r) (equal (/project-persp-name-offline r) name))
+													 projectile-known-projects))
+					 (root (and root (file-name-as-directory (expand-file-name root))))
+					 (main (and root (car (/project-worktree-split root)))))
+			(if (and main (not (file-equal-p root main)))
+					(/delete-worktree main root)
+				(when (yes-or-no-p (format "Kill perspective %s? " name))
+					(persp-kill name))))))
 
 (defun workspaces-sidebar--follow-point ()
 	"Switch to the perspective on point's line, keeping focus in the sidebar."
