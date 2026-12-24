@@ -778,16 +778,14 @@ the primary working tree first, then worktrees alphabetically by LABEL."
 (defvar workspaces-sidebar--visible nil
 	"Non-nil when the sidebar should be shown in every perspective.")
 
-(defvar workspaces-sidebar-mode-map
-	(let ((map (make-sparse-keymap)))
-		(define-key map (kbd "n")   #'next-line)
-		(define-key map (kbd "p")   #'previous-line)
-		(define-key map (kbd "RET") #'workspaces-sidebar-leave)
-		(define-key map (kbd "k")   #'workspaces-sidebar-kill-at-point)
-		(define-key map (kbd "c")   #'workspaces-sidebar-close-at-point)
-		(define-key map (kbd "g")   #'workspaces-sidebar-refresh)
-		(define-key map (kbd "q")   #'workspaces-sidebar-toggle)
-		map))
+(defvar workspaces-sidebar-mode-map (make-sparse-keymap))
+(define-key workspaces-sidebar-mode-map (kbd "n")   #'next-line)
+(define-key workspaces-sidebar-mode-map (kbd "p")   #'previous-line)
+(define-key workspaces-sidebar-mode-map (kbd "RET") #'workspaces-sidebar-leave)
+(define-key workspaces-sidebar-mode-map (kbd "k")   #'workspaces-sidebar-kill-at-point)
+(define-key workspaces-sidebar-mode-map (kbd "c")   #'workspaces-sidebar-close-at-point)
+(define-key workspaces-sidebar-mode-map (kbd "g")   #'workspaces-sidebar-refresh)
+(define-key workspaces-sidebar-mode-map (kbd "q")   #'workspaces-sidebar-toggle)
 
 (define-derived-mode workspaces-sidebar-mode special-mode "Workspaces"
 	"Side pane listing open perspectives. Moving point switches to the one on the line."
