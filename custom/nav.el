@@ -793,8 +793,29 @@ the primary working tree first, then worktrees alphabetically by LABEL."
 	(setq-local cursor-type nil
 							truncate-lines t
 							mode-line-format nil)
+	(setq-local hl-line-sticky-flag nil)
 	(hl-line-mode 1)
 	(add-hook 'post-command-hook #'workspaces-sidebar--follow-point nil t))
+
+(defvar-local workspaces-sidebar--focus-cookies nil)
+
+(defun workspaces-sidebar--update-focus (&rest _)
+	"Use the theme's `region' and `highlight' faces in the sidebar while it is selected."
+	(when-let* ((buf (get-buffer workspaces-sidebar-buffer-name)))
+		(with-current-buffer buf
+			(let ((focused (eq (window-buffer (selected-window)) buf)))
+				(unless (eq focused (and workspaces-sidebar--focus-cookies t))
+					(mapc #'face-remap-remove-relative workspaces-sidebar--focus-cookies)
+					(setq workspaces-sidebar--focus-cookies nil)
+					;; solaire's remaps take precedence over ours, so it's off while focused
+					(when (fboundp 'solaire-mode)
+						(if focused (turn-off-solaire-mode) (turn-on-solaire-mode)))
+					(when focused
+						(setq workspaces-sidebar--focus-cookies
+									(list (face-remap-add-relative 'default 'region)
+												(face-remap-add-relative 'hl-line 'highlight)))))))))
+
+(add-hook 'window-selection-change-functions #'workspaces-sidebar--update-focus)
 
 (defun workspaces-sidebar--window ()
 	(get-buffer-window workspaces-sidebar-buffer-name))
