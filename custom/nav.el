@@ -9,7 +9,6 @@
 	:ensure t
 	:bind
 	(("C-x C-b" . persp-list-buffers)
-	 ("C-c w" . persp-switch)
 	 ("C-c k" . persp-kill))
 	:custom
 	((persp-mode-prefix-key nil)
@@ -767,6 +766,139 @@ the primary working tree first, then worktrees alphabetically by LABEL."
 			(lambda ()
 				(recent-projects-show)
 				(get-buffer recent-projects-buffer-name)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Workspaces sidebar
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defvar workspaces-sidebar-buffer-name "*Workspaces*")
+
+(defvar workspaces-sidebar-width 25)
+
+(defvar workspaces-sidebar--visible nil
+	"Non-nil when the sidebar should be shown in every perspective.")
+
+(defvar workspaces-sidebar-mode-map
+	(let ((map (make-sparse-keymap)))
+		(define-key map (kbd "n")   #'next-line)
+		(define-key map (kbd "p")   #'previous-line)
+		(define-key map (kbd "RET") #'workspaces-sidebar-leave)
+		(define-key map (kbd "k")   #'workspaces-sidebar-kill-at-point)
+		(define-key map (kbd "g")   #'workspaces-sidebar-refresh)
+		(define-key map (kbd "q")   #'workspaces-sidebar-toggle)
+		map))
+
+(define-derived-mode workspaces-sidebar-mode special-mode "Workspaces"
+	"Side pane listing open perspectives. Moving point switches to the one on the line."
+	(setq-local cursor-type nil
+							truncate-lines t
+							mode-line-format nil)
+	(hl-line-mode 1)
+	(add-hook 'post-command-hook #'workspaces-sidebar--follow-point nil t))
+
+(defun workspaces-sidebar--window ()
+	(get-buffer-window workspaces-sidebar-buffer-name))
+
+(defun workspaces-sidebar--render ()
+	"Fill the sidebar buffer, put point on the current perspective, return it."
+	(let ((buf (get-buffer-create workspaces-sidebar-buffer-name))
+				(current (persp-current-name))
+				active-pos)
+		(with-current-buffer buf
+			(unless (derived-mode-p 'workspaces-sidebar-mode)
+				(workspaces-sidebar-mode))
+			(let ((inhibit-read-only t))
+				(erase-buffer)
+				(insert (propertize " Workspaces\n" 'face '(:weight bold)))
+				(dolist (name (persp-names))
+					(let ((activep (equal name current)))
+						(when activep (setq active-pos (point)))
+						(insert (propertize
+										 (concat (if activep " ▶ " "   ")
+														 (propertize name 'face (if activep
+																												'(:inherit font-lock-keyword-face :weight bold)
+																											'default))
+														 "\n")
+										 'persp-name name)))))
+			(goto-char (or active-pos (point-min)))
+			(when-let* ((win (get-buffer-window buf t)))
+				(set-window-point win (point))))
+		buf))
+
+(defun workspaces-sidebar--display ()
+	"Show the sidebar in a left side window of the current perspective."
+	(display-buffer-in-side-window
+	 (workspaces-sidebar--render)
+	 `((side . left)
+		 (slot . 0)
+		 (window-width . ,workspaces-sidebar-width)
+		 (preserve-size . (t . nil))
+		 (dedicated . t)
+		 (window-parameters . ((no-delete-other-windows . t))))))
+
+(defun workspaces-sidebar-refresh ()
+	"Re-render the sidebar, and show or hide it to match `workspaces-sidebar--visible'."
+	(interactive)
+	(let ((win (workspaces-sidebar--window)))
+		(cond
+		 (workspaces-sidebar--visible (workspaces-sidebar--display))
+		 (win (delete-window win)))))
+
+(defun workspaces-sidebar-toggle ()
+	"Show the workspaces sidebar and focus it, or hide it if it has focus."
+	(interactive)
+	(let ((win (workspaces-sidebar--window)))
+		(if (and win (eq win (selected-window)))
+				(progn (setq workspaces-sidebar--visible nil)
+							 (workspaces-sidebar-refresh))
+			(setq workspaces-sidebar--visible t)
+			(select-window (workspaces-sidebar--display)))))
+
+(defun workspaces-sidebar--main-window ()
+	"Most recently used live window outside the side windows."
+	(car (sort (seq-remove (lambda (w) (window-parameter w 'window-side))
+												 (window-list nil 'nomini))
+						 :key #'window-use-time :reverse t)))
+
+(defun workspaces-sidebar-leave ()
+	"Move focus from the sidebar to the perspective's main window."
+	(interactive)
+	(when-let* ((win (workspaces-sidebar--main-window)))
+		(select-window win)))
+
+(defun workspaces-sidebar-kill-at-point ()
+	"Kill the perspective on the current line."
+	(interactive)
+	(when-let* ((name (get-text-property (point) 'persp-name)))
+		(when (yes-or-no-p (format "Kill perspective %s? " name))
+			(persp-kill name))))
+
+(defun workspaces-sidebar--follow-point ()
+	"Switch to the perspective on point's line, keeping focus in the sidebar."
+	(let ((name (get-text-property (point) 'persp-name)))
+		(cond
+		 ((not name)
+			(forward-line 1))
+		 ((not (equal name (persp-current-name)))
+			(persp-switch name)
+			(when-let* ((win (workspaces-sidebar--window)))
+				(select-window win))))))
+
+(defun workspaces-sidebar--before-switch ()
+	"Leave the sidebar before the perspective's window layout is saved."
+	(when (eq (selected-window) (workspaces-sidebar--window))
+		(workspaces-sidebar-leave)))
+
+(defun workspaces-sidebar--after-change (&rest _)
+	(when (or workspaces-sidebar--visible (workspaces-sidebar--window))
+		(workspaces-sidebar-refresh)))
+
+(add-hook 'persp-before-switch-hook #'workspaces-sidebar--before-switch)
+(add-hook 'persp-activated-hook #'workspaces-sidebar--after-change)
+(add-hook 'persp-after-rename-hook #'workspaces-sidebar--after-change)
+(advice-add 'persp-kill :after #'workspaces-sidebar--after-change)
+
+(global-set-key (kbd "C-c w") #'workspaces-sidebar-toggle)
 
 (defun revert-buffer-no-confirm ()
   "Revert buffer without confirmation."

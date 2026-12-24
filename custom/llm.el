@@ -120,6 +120,18 @@ always matches the server.")
                      (get-buffer-process b)))
               (buffer-list)))
 
+(defvar my/ghostel-agent-prefix-overrides
+  '(("~/projects/duet-takehome/" "nix" "develop" "--command"))
+  "Alist of (PROJECT-ROOT PREFIX...). An agent launched in PROJECT-ROOT, or
+in anything under it (e.g. its worktrees), runs as PREFIX... AGENT.")
+
+(defun my/ghostel-agent--prefix (root)
+  "PREFIX words from `my/ghostel-agent-prefix-overrides' for ROOT, or nil."
+  (cdr (cl-find-if (lambda (entry)
+                     (string-prefix-p (expand-file-name (car entry))
+                                      (expand-file-name root)))
+                   my/ghostel-agent-prefix-overrides)))
+
 (defun my/ghostel-agent (agent &optional profile prompt-args)
   "Launch AGENT in a ghostel terminal for the current project or directory.
 AGENT is the command to exec. Unless the selected buffer is already an
@@ -128,7 +140,9 @@ PROFILE, when non-nil, is an AWS profile exported as AWS_PROFILE and
 made part of the buffer name, so plain and profiled sessions of the same
 project can coexist. PROMPT-ARGS, when non-nil, is a list of extra
 command-line arguments (e.g. an initial prompt) appended to AGENT so the
-agent starts working right away; it is ignored when re-using a buffer."
+agent starts working right away; it is ignored when re-using a buffer.
+AGENT runs behind the prefix `my/ghostel-agent-prefix-overrides' gives
+for the project, if any."
   (let* ((root (or (and (fboundp 'projectile-project-root)
                         (projectile-project-root))
                    default-directory))
@@ -156,7 +170,8 @@ agent starts working right away; it is ignored when re-using a buffer."
         ;; DATABRICKS_TOKEN / PRISMO_TOKEN and it could not reach its API.
         (let ((cmd (format "exec %s"
                            (mapconcat #'shell-quote-argument
-                                      (cons agent prompt-args)
+                                      (append (my/ghostel-agent--prefix root)
+                                              (cons agent prompt-args))
                                       " "))))
           (if (file-remote-p root)
               ;; Local $SHELL path may not exist remotely; use the remote's.
