@@ -266,6 +266,9 @@ hostname entry, e.g.:
       (alist-get system-type claude-idle-notify-backend-alist)
       (lambda (_persp _id _name message) (message "Claude idle: %s" message))))
 
+(defvar claude-idle--last-entered nil
+  "Perspective whose main windows had focus after the last command, or nil.")
+
 (defun claude-idle-jump (persp buffer-id)
   "Switch to perspective PERSP and pop to the buffer tagged BUFFER-ID.
 Raises the frame. Reports rather than errors if PERSP or the buffer no
@@ -282,6 +285,12 @@ longer exist."
       (unless (string-empty-p persp)
         (persp-switch persp))
       (pop-to-buffer buffer)
+      (setq claude-idle--last-entered (and (fboundp 'persp-current-name)
+                                           (persp-current-name))
+            claude-idle-notifications
+            (cl-remove-if (lambda (e) (equal (plist-get e :buffer-id) buffer-id))
+                          claude-idle-notifications))
+      (claude-idle-notifications--changed)
       (raise-frame)
       (select-frame-set-input-focus (selected-frame))
       ;; `raise-frame' alone does not pull Emacs.app in front of the app that
@@ -348,7 +357,47 @@ Called via emacsclient from bin/claude-idle-notify (a Claude Code
     (when (> (length claude-idle-notifications) claude-idle-notifications-max)
       (setq claude-idle-notifications
             (seq-take claude-idle-notifications claude-idle-notifications-max)))
+    (claude-idle-notifications--changed)
     (funcall (claude-idle-notify--backend) persp buffer-id buffer-name message)))
+
+(defun claude-idle-notifications--changed ()
+  "Re-render the workspaces sidebar so its badges match the notifications."
+  (when (fboundp 'workspaces-sidebar--after-change)
+    (workspaces-sidebar--after-change)))
+
+(defun claude-idle-notifications--for-persp (persp)
+  "Pending notifications for PERSP whose buffer is still live, newest first."
+  (cl-remove-if-not (lambda (entry)
+                      (and (equal (plist-get entry :persp) persp)
+                           (notify--find-buffer-by-id (plist-get entry :buffer-id))))
+                    claude-idle-notifications))
+
+(defun claude-idle-notifications-count (persp)
+  "Number of pending notifications for PERSP."
+  (length (claude-idle-notifications--for-persp persp)))
+
+(defun claude-idle--consume-on-enter ()
+  "On entering a perspective, pop to its newest notifying buffer and clear it.
+Entering means focus landing outside side windows and the minibuffer in
+a perspective other than the one focused after the previous command, so
+browsing the workspaces sidebar doesn't count."
+  (let ((persp (and (fboundp 'persp-current-name)
+                    (not (window-parameter (selected-window) 'window-side))
+                    (not (minibufferp))
+                    (persp-current-name))))
+    (unless (equal persp claude-idle--last-entered)
+      (setq claude-idle--last-entered persp)
+      (when-let* ((persp)
+                  (entry (car (claude-idle-notifications--for-persp persp)))
+                  (id (plist-get entry :buffer-id)))
+        (setq claude-idle-notifications
+              (cl-remove-if (lambda (e) (equal (plist-get e :buffer-id) id))
+                            claude-idle-notifications))
+        (pop-to-buffer (notify--find-buffer-by-id id)
+                       '((display-buffer-reuse-window display-buffer-same-window)))
+        (claude-idle-notifications--changed)))))
+
+(add-hook 'post-command-hook #'claude-idle--consume-on-enter)
 
 (defun claude-idle-notifications-prune ()
   "Drop entries from `claude-idle-notifications' whose buffer no longer exists."
@@ -362,6 +411,7 @@ Called via emacsclient from bin/claude-idle-notify (a Claude Code
   (interactive)
   (let ((n (length claude-idle-notifications)))
     (setq claude-idle-notifications nil)
+    (claude-idle-notifications--changed)
     (message "Cleared %d idle notification%s" n (if (= n 1) "" "s"))))
 
 (defun claude-idle-notifications-clear-and-exit ()
@@ -405,7 +455,6 @@ in the minibuffer to drop all pending notifications."
                                     choices nil t)))
            (entry (cdr (assoc pick choices))))
       (when entry
-        (setq claude-idle-notifications (delq entry claude-idle-notifications))
         (claude-idle-jump (plist-get entry :persp) (plist-get entry :buffer-id))))))
 
 (global-set-key (kbd "C-c n") #'claude-idle-notifications-list)
