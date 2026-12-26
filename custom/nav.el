@@ -861,7 +861,8 @@ the primary working tree first, then worktrees alphabetically by LABEL."
 		 (window-width . ,workspaces-sidebar-width)
 		 (preserve-size . (t . nil))
 		 (dedicated . t)
-		 (window-parameters . ((no-delete-other-windows . t))))))
+		 (window-parameters . ((no-delete-other-windows . t)
+													 (no-other-window . t))))))
 
 (defun workspaces-sidebar-refresh ()
 	"Re-render the sidebar, and show or hide it to match `workspaces-sidebar--visible'."

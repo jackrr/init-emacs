@@ -175,18 +175,23 @@
 	:custom
 	(treemacs-position 'right)
 	(treemacs-width 30)
+	(treemacs-is-never-other-window t)
 	:config
+	(define-key treemacs-mode-map (kbd "<escape>") #'workspaces-sidebar-leave)
+	(define-key treemacs-mode-map (kbd "e") #'workspaces-sidebar-leave)
 	(treemacs-follow-mode t)
 	(treemacs-filewatch-mode t)
 	(treemacs-git-mode 'simple))
 
 (defun my/treemacs-toggle ()
-	"Close treemacs if visible, else show only the current project in it."
+	"Close treemacs if focused, focus it if visible, else show the current project in it."
 	(interactive)
 	(require 'treemacs)
-	(if (eq (treemacs-current-visibility) 'visible)
-			(delete-window (treemacs-get-local-window))
-		(treemacs-display-current-project-exclusively)))
+	(let ((win (treemacs-get-local-window)))
+		(cond
+		 ((and win (eq win (selected-window))) (delete-window win))
+		 (win (select-window win))
+		 (t (treemacs-display-current-project-exclusively)))))
 
 (use-package treemacs-projectile
 	:ensure t
