@@ -570,8 +570,8 @@ buffer is shown."
 		(when path
 			(open-project-magit path))))
 
-(defun recent-projects--open-at-point-opencode ()
-	"Open the project on the current line with opencode."
+(defun recent-projects--open-at-point-agent ()
+	"Open the project on the current line with the default agent."
 	(interactive)
 	(let ((path (get-text-property (line-beginning-position) 'project-path)))
 		(when path
@@ -619,8 +619,8 @@ prefix argument, prompt for the agent (see `projectile-create-worktree')."
 (define-key recent-projects-mode-map (kbd "w")   #'recent-projects--create-worktree-at-point)
 (define-key recent-projects-mode-map (kbd "d")   #'recent-projects--delete-worktree-at-point)
 (define-key recent-projects-mode-map (kbd "k")   #'recent-projects--delete-worktree-at-point)
-(define-key recent-projects-mode-map (kbd "c")   #'recent-projects--open-at-point-opencode)
-(define-key recent-projects-mode-map (kbd "a")   #'recent-projects--open-at-point-claude)
+(define-key recent-projects-mode-map (kbd "c")   #'recent-projects--open-at-point-claude)
+(define-key recent-projects-mode-map (kbd "a")   #'recent-projects--open-at-point-agent)
 (define-key recent-projects-mode-map (kbd "n")   #'next-line)
 (define-key recent-projects-mode-map (kbd "p")   #'previous-line)
 (define-key recent-projects-mode-map (kbd "g")   #'recent-projects-show)
@@ -732,7 +732,8 @@ the primary working tree first, then worktrees alphabetically by LABEL."
 				(erase-buffer)
 				(insert (propertize "Recent projects\n\n"
 														 'face '(:height 1.4 :weight bold)))
-				(insert (propertize "  RET open (ghostel+magit)  ·  c open (opencode)  ·  a open (claude)  ·  w new worktree  ·  d/k delete worktree  ·  n/p move  ·  g refresh  ·  q quit\n\n"
+				(insert (propertize (format "  RET open (ghostel+magit)  ·  a open (default: %s)  ·  c open (claude)  ·  w new worktree  ·  d/k delete worktree  ·  n/p move  ·  g refresh  ·  q quit\n\n"
+																			(my/ghostel-default-agent-on-host))
 														 'face 'shadow))
 				(let ((projects (and (boundp 'projectile-known-projects)
 														 projectile-known-projects)))
