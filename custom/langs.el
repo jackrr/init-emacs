@@ -125,6 +125,8 @@ version); else run via bun; else a global typescript-language-server."
 	:hook (((elisp-mode
 					 json-mode
 					 markdown-mode
+					 markdown-ts-mode
+					 org-mode
 					 python-mode
 					 python-ts-mode
 					 rust-ts-mode
@@ -138,6 +140,9 @@ version); else run via bun; else a global typescript-language-server."
 					 terraform-mode
            yaml-mode
            yaml-ts-mode) . eglot-ensure))
+	:init
+	(add-hook 'text-mode-hook
+						(lambda () (when (eq major-mode 'text-mode) (eglot-ensure))))
 	:bind (:map eglot-mode-map
 							("C-c c d" . xref-find-definitions)
 							("C-c c r" . xref-find-references)
@@ -149,7 +154,11 @@ version); else run via bun; else a global typescript-language-server."
 	;; Depends on https://github.com/thefrontside/lspx binary to run
 	;; multiple lsp for a buffer
   (add-to-list 'eglot-server-programs
-							 '(markdown-mode . ("harper-ls" "--stdio")))
+							 '((markdown-mode markdown-ts-mode org-mode) . ("harper-ls" "--stdio")))
+	;; Appended so text-mode derivatives with their own server (yaml-mode) match first.
+	(add-to-list 'eglot-server-programs
+							 '((text-mode :language-id "plaintext") . ("harper-ls" "--stdio"))
+							 t)
   (add-to-list 'eglot-server-programs
 							 '(svelte-mode . ("bun" "x" "svelteserver" "--stdio")))
 	;; Eglot maps yaml-mode and yaml-ts-mode to yaml-language-server by default.
