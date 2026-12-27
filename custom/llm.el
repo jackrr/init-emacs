@@ -211,8 +211,42 @@ See `my/ghostel-agent'."
                     (when (and prompt (not (string-empty-p prompt)))
                       (list prompt))))
 
-(global-set-key (kbd "C-c C-'") #'my/ghostel-opencode)
-(global-set-key (kbd "C-c C-;") #'my/ghostel-claude)
+(defvar my/ghostel-default-agent "claude"
+  "Agent command new workspaces launch by default.
+`open-project' and `projectile-create-worktree' launch it unless told
+otherwise, and it gets the primary keybinding C-c C-; while the other
+agent takes C-c C-'. Override per host with
+`my/ghostel-default-agent-host-overrides'.")
+
+(defvar my/ghostel-default-agent-host-overrides
+  '(("framework" . "opencode"))
+  "Alist of (HOSTNAME . AGENT) overriding `my/ghostel-default-agent'.
+HOSTNAME is matched against `system-name'. To customize a machine
+without touching this list, add an entry, e.g.:
+  (add-to-list \\='my/ghostel-default-agent-host-overrides
+                \\='(\"hostname\" . \"claude\"))")
+
+(defun my/ghostel-default-agent-on-host ()
+  "The default agent command on this host."
+  (or (cdr (assoc (system-name) my/ghostel-default-agent-host-overrides))
+      my/ghostel-default-agent))
+
+(defun my/ghostel-agent-fn (&optional agent)
+  "Launch function for AGENT, defaulting to this host's default agent.
+AGENT is an agent command like \"claude\" or \"opencode\"."
+  (pcase (or agent (my/ghostel-default-agent-on-host))
+    ("opencode" #'my/ghostel-opencode)
+    (_ #'my/ghostel-claude)))
+
+(defun my/ghostel-agent--set-keybindings ()
+  "Bind the default agent to C-c C-; and the other agent to C-c C-'."
+  (let ((default (my/ghostel-default-agent-on-host)))
+    (global-set-key (kbd "C-c C-;") (my/ghostel-agent-fn default))
+    (global-set-key (kbd "C-c C-'")
+                    (my/ghostel-agent-fn (if (equal default "opencode")
+                                             "claude" "opencode")))))
+
+(my/ghostel-agent--set-keybindings)
 
 (defvar notify--buffer-id-counter 0)
 

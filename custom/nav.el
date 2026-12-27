@@ -222,7 +222,8 @@ Uses the last name computed for ROOT, else HOST:DIRNAME."
 (defun open-project-sessions (root &optional agent background)
 	"Land on project ROOT in a new perspective with an agent.
 Opens an agent session in ROOT as the only window via AGENT (a function
-called with no arguments, `my/ghostel-opencode' by default). Also
+called with no arguments, the host's default agent — see
+`my/ghostel-default-agent' — by default). Also
 records ROOT as a known projectile project. If the current perspective
 is still the initial \"main\" one (i.e. this is the first project
 launched), renames it to the project name instead of switching to a new
@@ -240,7 +241,7 @@ switched to later."
 				 (name (my/project-persp-name root))
 				 (setup (lambda ()
 									(let ((default-directory root))
-										(funcall (or agent #'my/ghostel-opencode))
+										(funcall (or agent (my/ghostel-agent-fn)))
 										(delete-other-windows)))))
 		(cond
 		 (background
@@ -255,7 +256,8 @@ switched to later."
 			(funcall setup)))))
 
 (defun open-project (&optional project-path)
-	"Switch to a project in a new perspective with opencode.
+	"Switch to a project in a new perspective with the default agent
+\(see `my/ghostel-default-agent').
 If PROJECT-PATH is non-nil, switch directly to that project root;
 otherwise prompt among known projectile projects, or any typed path
 \(e.g. /ssh:host:/path/to/repo/)."
@@ -394,8 +396,8 @@ script is run (with NAME and the entry's extra arguments) instead of
 
 Also prompts for an initial PROMPT that is sent to the coding agent so
 it can start working right away (leave it empty for none). The agent is
-Claude by default; with a prefix argument, prompt to pick a different
-agent (e.g. OpenCode).
+the host's default (see `my/ghostel-default-agent'); with a prefix
+argument, prompt to pick a different one.
 
 The setup runs asynchronously, so Emacs stays usable while it works, and
 several creates can run concurrently since each gets its own output
@@ -406,11 +408,10 @@ without stealing focus; on failure the output buffer is shown."
 	(let* ((root (file-name-as-directory (or root (/project-root))))
 				 (name (read-string "Worktree name: "))
 				 (prompt (read-string "Initial prompt for agent (empty for none): "))
-				 (agent-fn (if current-prefix-arg
-											 (pcase (completing-read "Agent: " '("claude" "opencode") nil t nil nil "claude")
-												 ("opencode" #'my/ghostel-opencode)
-												 (_ #'my/ghostel-claude))
-										 #'my/ghostel-claude))
+				 (agent-fn (my/ghostel-agent-fn
+											 (and current-prefix-arg
+												 (completing-read "Agent: " '("claude" "opencode") nil t
+															 nil nil (my/ghostel-default-agent-on-host)))))
 				 (worktrees-dir (expand-file-name (/project-worktree-dir root) root))
 				 ;; NAME is the branch and may contain slashes (e.g. jr/do-a-thing).
 				 ;; The directory uses dashes instead, as setup-worktree.sh does.
