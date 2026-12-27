@@ -834,8 +834,8 @@ the primary working tree first, then worktrees alphabetically by LABEL."
 				(insert (propertize " Workspaces\n" 'face '(:weight bold)))
 				(dolist (name (persp-names))
 					(let ((activep (equal name current))
-								(pending (if (fboundp 'claude-idle-notifications-count)
-														 (claude-idle-notifications-count name)
+								(pending (if (fboundp 'agent-idle-notifications-count)
+														 (agent-idle-notifications-count name)
 													 0)))
 						(when activep (setq active-pos (point)))
 						(insert (propertize

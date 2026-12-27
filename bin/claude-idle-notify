@@ -15,4 +15,4 @@ message="$(printf '%s' "$payload" | jq -r '.message // "Claude is idle"')"
 persp="${EMACS_PERSP_NAME:-}"
 buffer_id="${EMACS_BUFFER_ID:-}"
 
-emacsclient --eval "(claude-idle-notify $(printf '%s' "$persp" | jq -Rs .) $(printf '%s' "$buffer_id" | jq -Rs .) $(printf '%s' "$message" | jq -Rs .))" >/dev/null 2>&1 || true
+emacsclient --eval "(agent-idle-notify $(printf '%s' "$persp" | jq -Rs .) $(printf '%s' "$buffer_id" | jq -Rs .) $(printf '%s' "$message" | jq -Rs .))" >/dev/null 2>&1 || true

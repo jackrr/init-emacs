@@ -8,7 +8,7 @@
 ;; perspective and a stable per-buffer id via `ghostel-pre-spawn-hook'. A
 ;; CLI agent child process inherits these, and bin/claude-idle-notify
 ;; (registered as a Claude Code `Notification' hook) reads them back and
-;; calls `claude-idle-notify' via emacsclient when an agent goes idle.
+;; calls `agent-idle-notify' via emacsclient when an agent goes idle.
 ;;
 ;; The id (not the buffer name) is what's threaded through: ghostel's title
 ;; tracking renames the buffer shortly after spawn (e.g. "*emacs-ghostel*"
@@ -271,39 +271,39 @@ Survives later buffer renames, unlike the buffer name itself.")
   (cl-find-if (lambda (b) (equal (buffer-local-value 'notify--buffer-id b) id))
               (buffer-list)))
 
-(defvar claude-idle-notifications nil
+(defvar agent-idle-notifications nil
   "Ring of recent idle notifications, newest first.
 Each entry is a plist (:time TIME :persp PERSP :buffer-id ID :message MSG).")
 
-(defvar claude-idle-notifications-max 20
-  "Maximum number of entries kept in `claude-idle-notifications'.")
+(defvar agent-idle-notifications-max 20
+  "Maximum number of entries kept in `agent-idle-notifications'.")
 
-(defvar claude-idle-notify-backend-alist
-  '((gnu/linux . claude-idle-notify--linux)
-    (darwin    . claude-idle-notify--darwin))
+(defvar agent-idle-notify-backend-alist
+  '((gnu/linux . agent-idle-notify--linux)
+    (darwin    . agent-idle-notify--darwin))
   "How to surface an idle notification, chosen per host.
 
 Keys are either a hostname string (`system-name') or a `system-type'
 symbol; hostname entries take priority. Each value is a function of
 \(PERSP BUFFER-ID BUFFER-NAME MESSAGE) responsible for showing an OS
 notification and, where the OS supports it, wiring a click/action back
-to `claude-idle-jump'.
+to `agent-idle-jump'.
 
 To customize a specific machine without touching the defaults, add a
 hostname entry, e.g.:
-  (add-to-list \\='claude-idle-notify-backend-alist
+  (add-to-list \\='agent-idle-notify-backend-alist
                 (cons (system-name) #\\='my-custom-backend))")
 
-(defun claude-idle-notify--backend ()
+(defun agent-idle-notify--backend ()
   "Resolve the backend function to use on this host."
-  (or (alist-get (system-name) claude-idle-notify-backend-alist nil nil #'equal)
-      (alist-get system-type claude-idle-notify-backend-alist)
+  (or (alist-get (system-name) agent-idle-notify-backend-alist nil nil #'equal)
+      (alist-get system-type agent-idle-notify-backend-alist)
       (lambda (_persp _id _name message) (message "Claude idle: %s" message))))
 
-(defvar claude-idle--last-entered nil
+(defvar agent-idle--last-entered nil
   "Perspective whose main windows had focus after the last command, or nil.")
 
-(defun claude-idle-jump (persp buffer-id)
+(defun agent-idle-jump (persp buffer-id)
   "Switch to perspective PERSP and pop to the buffer tagged BUFFER-ID.
 Raises the frame. Reports rather than errors if PERSP or the buffer no
 longer exist."
@@ -312,19 +312,19 @@ longer exist."
      ((and (not (string-empty-p persp))
            (fboundp 'persp-names)
            (not (member persp (persp-names))))
-      (message "claude-idle-jump: perspective %S no longer exists" persp))
+      (message "agent-idle-jump: perspective %S no longer exists" persp))
      ((not buffer)
-      (message "claude-idle-jump: buffer %S no longer exists" buffer-id))
+      (message "agent-idle-jump: buffer %S no longer exists" buffer-id))
      (t
       (unless (string-empty-p persp)
         (persp-switch persp))
       (pop-to-buffer buffer)
-      (setq claude-idle--last-entered (and (fboundp 'persp-current-name)
+      (setq agent-idle--last-entered (and (fboundp 'persp-current-name)
                                            (persp-current-name))
-            claude-idle-notifications
+            agent-idle-notifications
             (cl-remove-if (lambda (e) (equal (plist-get e :buffer-id) buffer-id))
-                          claude-idle-notifications))
-      (claude-idle-notifications--changed)
+                          agent-idle-notifications))
+      (agent-idle-notifications--changed)
       (raise-frame)
       (select-frame-set-input-focus (selected-frame))
       ;; `raise-frame' alone does not pull Emacs.app in front of the app that
@@ -333,39 +333,43 @@ longer exist."
         (call-process "osascript" nil 0 nil
                       "-e" "tell application id \"org.gnu.Emacs\" to activate"))))))
 
-(defun claude-idle-notify--title (persp buffer-name)
-  "Notification title for an agent in PERSP (or BUFFER-NAME if unnamed)."
-  (format "%s (emacs): claude idle"
-          (if (string-empty-p persp) buffer-name persp)))
+(defvar agent-idle-notify--agent nil
+  "Agent name reported by the currently running `agent-idle-notify'.")
 
-(defvar claude-idle-notify-app
+(defun agent-idle-notify--title (persp buffer-name)
+  "Notification title for an agent in PERSP (or BUFFER-NAME if unnamed)."
+  (format "%s (emacs): %s idle"
+          (if (string-empty-p persp) buffer-name persp)
+          (or agent-idle-notify--agent "claude")))
+
+(defvar agent-idle-notify-app
   (expand-file-name "~/Applications/Claude (Emacs).app")
   "A terminal-notifier clone whose bundle name is shown on notifications.
 macOS takes the app name and icon from the sending bundle, so plain
 `terminal-notifier' notifications look like they come from a terminal.
 Create the clone with bin/make-claude-notifier-app; if it is missing,
-`claude-idle-notify--darwin' falls back to `terminal-notifier' on PATH.")
+`agent-idle-notify--darwin' falls back to `terminal-notifier' on PATH.")
 
-(defun claude-idle-notify--notifier ()
+(defun agent-idle-notify--notifier ()
   "Path to the terminal-notifier binary to send with, or nil if none."
   (let ((cloned (expand-file-name "Contents/MacOS/terminal-notifier"
-                                  claude-idle-notify-app)))
+                                  agent-idle-notify-app)))
     (or (and (file-executable-p cloned) cloned)
         (executable-find "terminal-notifier"))))
 
-(defun claude-idle-notify--linux (persp buffer-id buffer-name message)
+(defun agent-idle-notify--linux (persp buffer-id buffer-name message)
   "Show a D-Bus desktop notification with a jump action."
   (notifications-notify
-   :title (claude-idle-notify--title persp buffer-name)
+   :title (agent-idle-notify--title persp buffer-name)
    :body message
    :actions '("jump" "Go to buffer")
-   :on-action (lambda (_id _key) (claude-idle-jump persp buffer-id))))
+   :on-action (lambda (_id _key) (agent-idle-jump persp buffer-id))))
 
-(defun claude-idle-notify--darwin (persp buffer-id buffer-name message)
+(defun agent-idle-notify--darwin (persp buffer-id buffer-name message)
   "Show a macOS notification, using terminal-notifier's -execute for the
 jump action when available, else a plain osascript notification."
-  (let ((notifier (claude-idle-notify--notifier))
-        (title (claude-idle-notify--title persp buffer-name)))
+  (let ((notifier (agent-idle-notify--notifier))
+        (title (agent-idle-notify--title persp buffer-name)))
     (if notifier
         (call-process notifier nil 0 nil
                       "-title" title
@@ -373,44 +377,46 @@ jump action when available, else a plain osascript notification."
                       "-execute" (format "%s --eval %s"
                                          (shell-quote-argument llm-emacsclient-program)
                                          (shell-quote-argument
-                                          (format "(claude-idle-jump %S %S)" persp buffer-id))))
+                                          (format "(agent-idle-jump %S %S)" persp buffer-id))))
       (call-process "osascript" nil 0 nil "-e"
                     (format "display notification %s with title %s"
                             (prin1-to-string message)
                             (prin1-to-string title))))))
 
-(defun claude-idle-notify (persp buffer-id message)
+(defun agent-idle-notify (persp buffer-id message &optional agent)
   "Record and surface an idle notification for PERSP/BUFFER-ID with MESSAGE.
 Called via emacsclient from bin/claude-idle-notify (a Claude Code
-`Notification' hook)."
-  (let* ((buffer (notify--find-buffer-by-id buffer-id))
+`Notification' hook) and from the opencode idle-notify plugin; AGENT
+names the reporting tool in the notification title."
+  (let* ((agent-idle-notify--agent agent)
+         (buffer (notify--find-buffer-by-id buffer-id))
          (buffer-name (if buffer (buffer-name buffer) buffer-id)))
     (push (list :time (current-time) :persp persp :buffer-id buffer-id
-                :buffer-name buffer-name :message message)
-          claude-idle-notifications)
-    (when (> (length claude-idle-notifications) claude-idle-notifications-max)
-      (setq claude-idle-notifications
-            (seq-take claude-idle-notifications claude-idle-notifications-max)))
-    (claude-idle-notifications--changed)
-    (funcall (claude-idle-notify--backend) persp buffer-id buffer-name message)))
+                :buffer-name buffer-name :message message :agent (or agent "claude"))
+          agent-idle-notifications)
+    (when (> (length agent-idle-notifications) agent-idle-notifications-max)
+      (setq agent-idle-notifications
+            (seq-take agent-idle-notifications agent-idle-notifications-max)))
+    (agent-idle-notifications--changed)
+    (funcall (agent-idle-notify--backend) persp buffer-id buffer-name message)))
 
-(defun claude-idle-notifications--changed ()
+(defun agent-idle-notifications--changed ()
   "Re-render the workspaces sidebar so its badges match the notifications."
   (when (fboundp 'workspaces-sidebar--after-change)
     (workspaces-sidebar--after-change)))
 
-(defun claude-idle-notifications--for-persp (persp)
+(defun agent-idle-notifications--for-persp (persp)
   "Pending notifications for PERSP whose buffer is still live, newest first."
   (cl-remove-if-not (lambda (entry)
                       (and (equal (plist-get entry :persp) persp)
                            (notify--find-buffer-by-id (plist-get entry :buffer-id))))
-                    claude-idle-notifications))
+                    agent-idle-notifications))
 
-(defun claude-idle-notifications-count (persp)
+(defun agent-idle-notifications-count (persp)
   "Number of pending notifications for PERSP."
-  (length (claude-idle-notifications--for-persp persp)))
+  (length (agent-idle-notifications--for-persp persp)))
 
-(defun claude-idle--consume-on-enter ()
+(defun agent-idle--consume-on-enter ()
   "On entering a perspective, pop to its newest notifying buffer and clear it.
 Entering means focus landing outside side windows and the minibuffer in
 a perspective other than the one focused after the previous command, so
@@ -419,60 +425,60 @@ browsing the workspaces sidebar doesn't count."
                     (not (window-parameter (selected-window) 'window-side))
                     (not (minibufferp))
                     (persp-current-name))))
-    (unless (equal persp claude-idle--last-entered)
-      (setq claude-idle--last-entered persp)
+    (unless (equal persp agent-idle--last-entered)
+      (setq agent-idle--last-entered persp)
       (when-let* ((persp)
-                  (entry (car (claude-idle-notifications--for-persp persp)))
+                  (entry (car (agent-idle-notifications--for-persp persp)))
                   (id (plist-get entry :buffer-id)))
-        (setq claude-idle-notifications
+        (setq agent-idle-notifications
               (cl-remove-if (lambda (e) (equal (plist-get e :buffer-id) id))
-                            claude-idle-notifications))
+                            agent-idle-notifications))
         (pop-to-buffer (notify--find-buffer-by-id id)
                        '((display-buffer-reuse-window display-buffer-same-window)))
-        (claude-idle-notifications--changed)))))
+        (agent-idle-notifications--changed)))))
 
-(add-hook 'post-command-hook #'claude-idle--consume-on-enter)
+(add-hook 'post-command-hook #'agent-idle--consume-on-enter)
 
-(defun claude-idle-notifications-prune ()
-  "Drop entries from `claude-idle-notifications' whose buffer no longer exists."
-  (setq claude-idle-notifications
+(defun agent-idle-notifications-prune ()
+  "Drop entries from `agent-idle-notifications' whose buffer no longer exists."
+  (setq agent-idle-notifications
         (cl-remove-if-not (lambda (entry)
                              (notify--find-buffer-by-id (plist-get entry :buffer-id)))
-                           claude-idle-notifications)))
+                           agent-idle-notifications)))
 
-(defun claude-idle-notifications-clear ()
-  "Drop every entry from `claude-idle-notifications'."
+(defun agent-idle-notifications-clear ()
+  "Drop every entry from `agent-idle-notifications'."
   (interactive)
-  (let ((n (length claude-idle-notifications)))
-    (setq claude-idle-notifications nil)
-    (claude-idle-notifications--changed)
+  (let ((n (length agent-idle-notifications)))
+    (setq agent-idle-notifications nil)
+    (agent-idle-notifications--changed)
     (message "Cleared %d idle notification%s" n (if (= n 1) "" "s"))))
 
-(defun claude-idle-notifications-clear-and-exit ()
+(defun agent-idle-notifications-clear-and-exit ()
   "Clear all idle notifications and quit the minibuffer."
   (interactive)
-  (claude-idle-notifications-clear)
+  (agent-idle-notifications-clear)
   (abort-recursive-edit))
 
-(defvar claude-idle-notifications-minibuffer-map
+(defvar agent-idle-notifications-minibuffer-map
   (let ((map (make-sparse-keymap)))
-    (define-key map (kbd "C-c C-k") #'claude-idle-notifications-clear-and-exit)
+    (define-key map (kbd "C-c C-k") #'agent-idle-notifications-clear-and-exit)
     map)
   "Extra keys active while picking an idle notification.")
 
-(defun claude-idle-notifications--setup-minibuffer ()
-  "Layer `claude-idle-notifications-minibuffer-map' over the minibuffer map."
+(defun agent-idle-notifications--setup-minibuffer ()
+  "Layer `agent-idle-notifications-minibuffer-map' over the minibuffer map."
   (use-local-map (make-composed-keymap
-                  claude-idle-notifications-minibuffer-map
+                  agent-idle-notifications-minibuffer-map
                   (current-local-map))))
 
-(defun claude-idle-notifications-list ()
+(defun agent-idle-notifications-list ()
   "Pick a recent idle notification and jump to its perspective/buffer.
-Press \\<claude-idle-notifications-minibuffer-map>\\[claude-idle-notifications-clear-and-exit] \
+Press \\<agent-idle-notifications-minibuffer-map>\\[agent-idle-notifications-clear-and-exit] \
 in the minibuffer to drop all pending notifications."
   (interactive)
-  (claude-idle-notifications-prune)
-  (if (null claude-idle-notifications)
+  (agent-idle-notifications-prune)
+  (if (null agent-idle-notifications)
       (message "No recent idle notifications")
     (let* ((choices
             (mapcar (lambda (entry)
@@ -482,17 +488,17 @@ in the minibuffer to drop all pending notifications."
                                     (plist-get entry :buffer-name)
                                     (plist-get entry :message))
                             entry))
-                    claude-idle-notifications))
+                    agent-idle-notifications))
            (pick (minibuffer-with-setup-hook
-                     #'claude-idle-notifications--setup-minibuffer
+                     #'agent-idle-notifications--setup-minibuffer
                    (completing-read "Jump to idle agent (C-c C-k clears all): "
                                     choices nil t)))
            (entry (cdr (assoc pick choices))))
       (when entry
-        (claude-idle-jump (plist-get entry :persp) (plist-get entry :buffer-id))))))
+        (agent-idle-jump (plist-get entry :persp) (plist-get entry :buffer-id))))))
 
-(global-set-key (kbd "C-c n") #'claude-idle-notifications-list)
-(global-set-key (kbd "C-c N") #'claude-idle-notifications-clear)
+(global-set-key (kbd "C-c n") #'agent-idle-notifications-list)
+(global-set-key (kbd "C-c N") #'agent-idle-notifications-clear)
 
 (provide 'llm)
 ;;; llm.el ends here

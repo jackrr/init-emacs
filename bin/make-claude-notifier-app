@@ -11,7 +11,7 @@
 # Usage: make-claude-notifier-app [path/to/icon.icns]
 #
 # Run once. custom/llm.el picks the clone up automatically (see
-# `claude-idle-notify-app'); until then it falls back to plain
+# `agent-idle-notify-app'); until then it falls back to plain
 # terminal-notifier. The first notification asks for permission -- allow it,
 # otherwise nothing appears.
 set -euo pipefail
