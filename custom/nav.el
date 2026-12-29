@@ -314,6 +314,22 @@ otherwise prompt among known projectile projects."
 	 (or project-path
 			 (completing-read "Switch to project: " projectile-known-projects nil t))))
 
+(defun open-scratch-workspace (name)
+	"Open a new perspective NAME with a scratch buffer and a ghostel shell in ~."
+	(interactive
+	 (list (read-string "Workspace name: "
+											(let ((n 1) (name "scratch"))
+												(while (member name (persp-names))
+													(setq name (format "scratch<%d>" (cl-incf n))))
+												name))))
+	(persp-switch name)
+	(delete-other-windows)
+	(persp-switch-to-scratch-buffer)
+	(split-window-right)
+	(other-window 1)
+	(let ((default-directory (expand-file-name "~/")))
+		(ghostel '(4))))
+
 (defvar projectile-worktree-dir-overrides
 	'(("~/dev/app/" . "../"))
 	"Alist of (PROJECT-ROOT . RELATIVE-DIR) overriding where
@@ -792,6 +808,7 @@ the primary working tree first, then worktrees alphabetically by LABEL."
 (define-key workspaces-sidebar-mode-map (kbd "c")   #'workspaces-sidebar-close-at-point)
 (define-key workspaces-sidebar-mode-map (kbd "g")   #'workspaces-sidebar-refresh)
 (define-key workspaces-sidebar-mode-map (kbd "q")   #'workspaces-sidebar-toggle)
+(define-key workspaces-sidebar-mode-map (kbd "N")   #'open-scratch-workspace)
 
 (define-derived-mode workspaces-sidebar-mode special-mode "Workspaces"
 	"Side pane listing open perspectives. Moving point switches to the one on the line."
