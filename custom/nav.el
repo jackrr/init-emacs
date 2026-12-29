@@ -101,15 +101,19 @@
 	"Launch supercollider with superdirt and launch a tidal server for FILE."
 	(interactive)
 	(persp-switch "tidal")
+	(make-directory "~/projects/tidal/" t)
 	(let ((default-directory "~/projects/tidal/")
 				(tidal-entrypoint (or file "entry.tidal")))
-		;; Start sclang w/ duperdirt configuration
-		(find-file "bootstrap.sc")
-		(sclang-start)
-		(sit-for 2)
-		;; (kill-buffer "*SCLang:Workspace*")
-		(sclang-eval-document)
-		(sit-for 3) ;; wait for superdirt to load up
+		(unless (comint-check-proc "*superdirt*")
+			(let ((proc (get-buffer-process
+									 (make-comint-in-buffer "superdirt" "*superdirt*" "superdirt")))
+						(deadline (+ (float-time) 30)))
+				(while (and (< (float-time) deadline)
+										(not (with-current-buffer "*superdirt*"
+													 (save-excursion
+														 (goto-char (point-min))
+														 (search-forward "SuperDirt: listening" nil t)))))
+					(accept-process-output proc 0.5))))
 
 		(find-file tidal-entrypoint)
 		(tidal-start-haskell)
@@ -120,10 +124,10 @@
 		;; tidal on left
 		(switch-to-buffer tidal-entrypoint)
 
-		;; sclang top right, tidal server bottom right
+		;; superdirt top right, tidal server bottom right
 		(other-window 1)
 		(split-window-vertically)
-		(switch-to-buffer "*SCLang:PostBuffer*")
+		(switch-to-buffer "*superdirt*")
 		(other-window 1)
 		(switch-to-buffer "*tidal*")
 

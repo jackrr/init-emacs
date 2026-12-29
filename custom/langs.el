@@ -220,7 +220,11 @@ version); else run via bun; else a global typescript-language-server."
 ;; 	:ensure t)
 
 (use-package tidal
-	:ensure t)
+	:ensure t
+	:init
+	;; The nix tidal-cycles wrapper already loads BootTidal.
+	(setq tidal-interpreter "tidal-cycles"
+				tidal-boot-script-path "/dev/null"))
 
 (use-package clojure-mode
 	:ensure t)
